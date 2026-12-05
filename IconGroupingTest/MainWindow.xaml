@@ -1,0 +1,37 @@
+<Window x:Class="IconGroupingTest.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Icon Grouping Prototype" Width="1080" Height="760" MinWidth="760" MinHeight="520" WindowStartupLocation="CenterScreen" Background="#202631">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="#151B24" Padding="12">
+      <StackPanel>
+        <TextBlock Text="아이콘 그룹화 핵심 동작 프로토타입" Foreground="White" FontSize="20" FontWeight="SemiBold"/>
+        <TextBlock Text="파일은 원래 위치에 유지됩니다. 아이콘을 그룹 사이로 끌거나 왼쪽 바탕화면 영역으로 꺼내 보세요." Foreground="#C5CDD8" Margin="0,5,0,10"/>
+        <WrapPanel>
+          <Button Content="그룹 만들기" Click="AddGroup_Click" Padding="12,6" Margin="0,0,8,0"/>
+          <Button Content="파일 / 바로가기 추가" Click="AddItems_Click" Padding="12,6" Margin="0,0,8,0"/>
+          <Button Content="바탕화면 항목 불러오기" Click="ImportDesktop_Click" Padding="12,6"/>
+          <Button Content="실제 바탕화면 오버레이 시작" Click="StartOverlay_Click" Padding="12,6" Margin="8,0,0,0"/>
+          <Button Content="실제 아이콘 그룹 통합 테스트" Click="StartDesktopGroupProbe_Click" Padding="12,6" Margin="8,0,0,0"/>
+          <Button Content="Shell 메뉴·다중 선택 검증" Click="StartShellSelectionProbe_Click" Padding="12,6" Margin="8,0,0,0"/>
+          <Button Content="오버레이 제거" Click="StopOverlay_Click" Padding="12,6" Margin="8,0,0,0"/>
+          <TextBlock x:Name="StatusText" Foreground="#C5CDD8" VerticalAlignment="Center" Margin="16,0,0,0"/>
+        </WrapPanel>
+        <WrapPanel Margin="0,8,0,0">
+          <Button Content="바탕화면 아이콘 상태 확인" Click="InspectDesktopIcons_Click" Padding="12,6"/>
+          <Button Content="기본 아이콘 임시 숨김 (Windows 명령)" Click="HideDesktopIcons_Click" Padding="12,6" Margin="8,0,0,0"/>
+          <Button Content="기본 아이콘 복원" Click="RestoreDesktopIcons_Click" Padding="12,6" Margin="8,0,0,0"/>
+          <TextBlock Text="숨김 중에는 아이콘을 이동/추가/삭제하지 마세요. 비정상 종료 복구 감시자가 실행됩니다." Foreground="#FFD27A" VerticalAlignment="Center" Margin="12,0,0,0"/>
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" CanContentScroll="False">
+      <Canvas x:Name="Workspace" Width="1400" Height="1000" Background="#202631" AllowDrop="True" Drop="Workspace_Drop">
+        <Border x:Name="DesktopArea" Canvas.Left="12" Canvas.Top="12" Width="220" Height="760" CornerRadius="10" BorderBrush="#586779" BorderThickness="1" Background="#293342" AllowDrop="True" Drop="DesktopArea_Drop">
+          <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <TextBlock Text="바탕화면 (그룹 밖)" Foreground="White" FontWeight="SemiBold" Margin="10,8"/>
+            <Canvas x:Name="DesktopItems" Grid.Row="1" AllowDrop="True" Drop="DesktopArea_Drop"/>
+          </Grid>
+        </Border>
+      </Canvas>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Keep Unity's source, Library/PackageCache, and built Player outside this WPF project's SDK globs. -->
+    <Compile Remove="UnitySample\**\*.cs;UnityBuild\**\*.cs;UnityDesktopInputBridge\**\*.cs" />
+    <EmbeddedResource Remove="UnitySample\**\*;UnityBuild\**\*;UnityDesktopInputBridge\**\*" />
+    <Content Remove="UnitySample\**\*;UnityBuild\**\*;UnityDesktopInputBridge\**\*" />
+    <None Remove="UnitySample\**\*;UnityBuild\**\*;UnityDesktopInputBridge\**\*" />
+  </ItemGroup>
+</Project>

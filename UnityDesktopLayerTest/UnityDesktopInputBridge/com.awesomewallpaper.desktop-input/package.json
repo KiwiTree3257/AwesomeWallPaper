@@ -1,0 +1,10 @@
+{
+  "name": "com.awesomewallpaper.desktop-input",
+  "version": "1.0.0",
+  "displayName": "Awesome Wallpaper Desktop Input Bridge",
+  "description": "Receives normalized desktop pointer snapshots from Awesome Wallpaper Hub and feeds Unity Input System.",
+  "unity": "6000.0",
+  "dependencies": {
+    "com.unity.inputsystem": "1.7.0"
+  }
+}

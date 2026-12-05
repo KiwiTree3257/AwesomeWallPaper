@@ -1,0 +1,62 @@
+<Window x:Class="DesktopLayerTest.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="DesktopLayerTest" Height="850" Width="1180" MinHeight="650" MinWidth="900" WindowStartupLocation="CenterScreen">
+  <Grid Margin="14">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <StackPanel Grid.Row="0">
+      <TextBlock Text="Windows desktop layer diagnostics" FontSize="22" FontWeight="SemiBold"/>
+      <TextBlock x:Name="EnvironmentText" Margin="0,5,0,10" Foreground="#555" TextWrapping="Wrap"/>
+      <WrapPanel VerticalAlignment="Center">
+        <TextBlock Text="Placement" VerticalAlignment="Center" Margin="4"/><ComboBox x:Name="PlacementBox" Width="220" Margin="4"/>
+        <TextBlock Text="Renderer" VerticalAlignment="Center" Margin="4"/><ComboBox x:Name="RendererBox" Width="210" Margin="4"/>
+        <TextBlock Text="Monitor" VerticalAlignment="Center" Margin="4"/><ComboBox x:Name="MonitorBox" Width="150" Margin="4" DisplayMemberPath="Device"/>
+        <Button Content="Create / place" Click="Create_Click"/>
+        <Button Content="Toggle test size" Click="Resize_Click"/>
+        <Button Content="Remove test window" Click="Remove_Click"/>
+        <Button Content="Reset all" Click="Reset_Click"/>
+        <Button Content="Save log as…" Click="SaveLog_Click"/>
+      </WrapPanel>
+    </StackPanel>
+    <TabControl Grid.Row="1" Margin="0,6">
+      <TabItem Header="Diagnostics">
+        <Grid Margin="8"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <TextBlock x:Name="StateText" TextWrapping="Wrap" Margin="3,3,3,10"/>
+          <TextBox x:Name="LogText" Grid.Row="1" IsReadOnly="True" FontFamily="Consolas" FontSize="12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"/>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Manual checks">
+        <DockPanel Margin="8">
+          <StackPanel DockPanel.Dock="Top" Margin="3,3,3,8">
+            <TextBlock Text="직접 확인한 결과를 누르세요. 확인하지 않은 항목은 미검증으로 남겨 두세요." TextWrapping="Wrap"/>
+            <TextBlock x:Name="CheckSummaryText" Margin="0,5,0,0" FontWeight="SemiBold" Foreground="#333"/>
+          </StackPanel>
+          <DataGrid x:Name="ChecksGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="False" HeadersVisibility="Column">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="검증 항목" Binding="{Binding Name}" IsReadOnly="True" Width="2*"/>
+              <DataGridTemplateColumn Header="결과" Width="230">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <RadioButton Content="미검증" GroupName="{Binding Name}" Margin="4,0" Padding="2" IsChecked="{Binding Result, Mode=TwoWay, Converter={StaticResource CheckResultMatchConverter}, ConverterParameter=Unverified}"/>
+                      <RadioButton Content="성공" GroupName="{Binding Name}" Margin="4,0" Padding="2" IsChecked="{Binding Result, Mode=TwoWay, Converter={StaticResource CheckResultMatchConverter}, ConverterParameter=Success}"/>
+                      <RadioButton Content="실패" GroupName="{Binding Name}" Margin="4,0" Padding="2" IsChecked="{Binding Result, Mode=TwoWay, Converter={StaticResource CheckResultMatchConverter}, ConverterParameter=Failure}"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Header="관찰 내용 / 메모" Width="3*">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" BorderThickness="0" Padding="4" MinHeight="28" VerticalContentAlignment="Center"/>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="Method notes">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock Margin="12" TextWrapping="Wrap" FontSize="14" Text="WorkerW uses undocumented shell message 0x052C; results vary by Windows build. RaisedDesktopLayer is an experimental raised-desktop path: it requires Progman WS_EX_NOREDIRECTIONBITMAP, uses a desktop SHELLDLL_DefView proven to belong to Progman, adds WS_EX_LAYERED with alpha 255, and inserts the test window immediately below DefView. Check the logged previous/next siblings to confirm it is above WorkerW. Explorer folder windows also contain SHELLDLL_DefView, so discovery filters by Progman ancestry. This experiment does not modify or remove shell windows. HWND_BOTTOM is only a comparison and is not treated as desktop-layer success. IDesktopWallpaper manages wallpaper image/slideshow settings and monitor metadata; it has no API to attach an arbitrary HWND or rendering surface. DirectComposition remains unavailable in this prototype. See docs/Research.md for sources and licensing."/></ScrollViewer>
+      </TabItem>
+    </TabControl>
+    <TextBlock Grid.Row="2" x:Name="FooterText" Foreground="#555" TextWrapping="Wrap" Margin="4"/>
+  </Grid>
+</Window>

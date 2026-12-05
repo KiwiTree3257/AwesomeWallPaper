@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+artifacts/
+UnityDesktopLayerTest/UnitySample/
+UnityDesktopLayerTest/UnityBuild/
+.vs/
+.vscode/
+*.user
+*.suo
+**/TestResults/
+**/Logs/
+*.log
+*.jsonl
+
+# Local-only or superseded notes; retain locally but keep them out of commits.
+DesktopHub/README.md
+docs/CoreTechnologyHandoff.md

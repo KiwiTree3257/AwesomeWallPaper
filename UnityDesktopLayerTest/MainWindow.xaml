@@ -1,0 +1,39 @@
+<Window x:Class="UnityDesktopLayerTest.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Unity Desktop Layer Test" Height="650" Width="980" MinHeight="560" MinWidth="820"
+        WindowStartupLocation="CenterScreen">
+  <Grid Margin="14">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <TextBlock FontSize="22" FontWeight="SemiBold" Text="Unity Standalone desktop-layer probe" />
+    <TextBlock Grid.Row="1" Margin="0,6,0,12" TextWrapping="Wrap" Name="EnvironmentText" />
+    <Grid Grid.Row="2" Margin="0,0,0,8">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" Text="Unity Player EXE" />
+      <TextBox Grid.Column="1" Name="PathBox" VerticalContentAlignment="Center" />
+      <Button Grid.Column="2" Margin="8,0,0,0" Padding="12,5" Click="FindPlayer_Click" Content="Auto-find" />
+      <Button Grid.Column="3" Margin="8,0,0,0" Padding="14,5" Click="Browse_Click" Content="찾기..." />
+    </Grid>
+    <WrapPanel Grid.Row="3" Margin="0,0,0,8">
+      <Button Margin="0,0,8,0" Padding="12,6" Click="StartDirect_Click" Content="Raised host + -parentHWND" />
+      <Button Margin="0,0,8,0" Padding="12,6" Click="StartDelayed_Click" Content="Delayed (known visual failure; optional)" />
+      <Button Margin="0,0,8,0" Padding="12,6" Click="StopManaged_Click" Content="Quit via Unity API" />
+      <Button Margin="0,0,8,0" Padding="12,6" Click="Stop_Click" Content="Stop via WM_CLOSE" />
+      <Button Margin="0,0,8,0" Padding="12,6" Click="ToggleSize_Click" Content="Toggle host size" />
+      <Button Padding="12,6" Click="SaveLog_Click" Content="Save log..." />
+      <CheckBox Name="ForceD3D11CheckBox" Margin="12,0,0,0" VerticalAlignment="Center" Content="Force D3D11 (diagnostic)" />
+    </WrapPanel>
+    <TextBlock Grid.Row="4" Name="StateText" Margin="0,0,0,8" TextWrapping="Wrap" />
+    <TextBox Grid.Row="5" Name="LogText" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
+             VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" />
+    <TextBlock Grid.Row="6" Name="FooterText" Margin="0,8,0,0" TextWrapping="Wrap" />
+  </Grid>
+</Window>
