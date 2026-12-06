@@ -13,6 +13,7 @@ public sealed class UnityDesktopStatePacket
     public long Sequence { get; init; }
     public string Type { get; init; } = "system";
     public DateTimeOffset TimestampUtc { get; init; } = DateTimeOffset.UtcNow;
+    public bool? DesktopOccluded { get; init; }
 
     public string? OsVersion { get; init; }
     public int? OsBuild { get; init; }
@@ -117,6 +118,7 @@ public sealed class UnityDesktopStatePipeServer : IDisposable
         Sequence = sequence,
         Type = packet.Type,
         TimestampUtc = packet.TimestampUtc,
+        DesktopOccluded = packet.DesktopOccluded,
         OsVersion = packet.OsVersion,
         OsBuild = packet.OsBuild,
         CpuPercent = packet.CpuPercent,

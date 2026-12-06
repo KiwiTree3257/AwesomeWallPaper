@@ -37,6 +37,9 @@ public sealed class DesktopWallpaperRenderer : IDisposable
     public bool UnityInputBridgeConnected => _unityInputPipe?.IsConnected == true;
     public bool HasUnityStateBridge => _unity is { HasExited: false } && _unityStatePipe is not null;
     public bool UnityStateBridgeConnected => _unityStatePipe?.IsConnected == true;
+    public string? VideoDimensions => _media is { NaturalVideoWidth: > 0, NaturalVideoHeight: > 0 } media
+        ? $"{media.NaturalVideoWidth}x{media.NaturalVideoHeight}"
+        : null;
     public event Action<string>? PlaybackError;
     public event Action<string>? PlaybackEnded;
 
@@ -53,11 +56,21 @@ public sealed class DesktopWallpaperRenderer : IDisposable
                 Width = (int)Math.Round(Width / Math.Max(1.0, GetDpiForWindow(_host) / 96.0)),
                 Height = (int)Math.Round(Height / Math.Max(1.0, GetDpiForWindow(_host) / 96.0)), PositionX = 0, PositionY = 0
             }) { RootVisual = _media };
+            var mediaOpened = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _media.Source = new Uri(Path.GetFullPath(videoPath));
             _media.MediaEnded += (_, _) => { _media.Position = TimeSpan.Zero; _media.Play(); };
-            _media.MediaFailed += (_, e) => PlaybackError?.Invoke($"Windows 영상 디코더가 파일을 열지 못했습니다: {e.ErrorException.Message}");
+            _media.MediaOpened += (_, _) => mediaOpened.TrySetResult(true);
+            _media.MediaFailed += (_, e) =>
+            {
+                mediaOpened.TrySetException(e.ErrorException);
+                PlaybackError?.Invoke($"Windows 영상 디코더가 파일을 열지 못했습니다: {e.ErrorException.Message}");
+            };
             _media.Play();
-            await Task.Delay(350);
+            await mediaOpened.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            if (_media.NaturalVideoWidth <= 0 || _media.NaturalVideoHeight <= 0)
+                throw new InvalidDataException("영상 스트림은 열렸지만 표시할 비디오 프레임 크기가 없습니다.");
+            if (!SetWindowPos(_videoSource.Handle, 0, 0, 0, Width, Height, SwpNoActivate | SwpShowWindow | SwpFrameChanged))
+                throw new InvalidOperationException($"동영상 렌더 창 표시/크기 설정 실패: {Marshal.GetLastWin32Error()}");
         }
         catch { Stop(); throw; }
     }

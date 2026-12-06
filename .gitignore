@@ -1,16 +1,30 @@
 **/bin/
 **/obj/
 artifacts/
-UnityDesktopLayerTest/UnitySample/
 UnityDesktopLayerTest/UnityBuild/
 .vs/
 .vscode/
 *.user
 *.suo
-**/TestResults/
-**/Logs/
 *.log
 *.jsonl
+*.csv
+**/TestResults/
+**/Logs/
+
+# Unity-generated files. Keep authored Assets, Packages, and ProjectSettings tracked.
+**/Library/
+**/Temp/
+**/Obj/
+**/UserSettings/
+**/Build/
+**/Builds/
+UnityDesktopLayerTest/UnitySample/*.csproj
+UnityDesktopLayerTest/UnitySample/*.sln
+UnityDesktopLayerTest/UnitySample/*.slnx
+UnityDesktopLayerTest/UnitySample/3DWallPaper/*.csproj
+UnityDesktopLayerTest/UnitySample/3DWallPaper/*.sln
+UnityDesktopLayerTest/UnitySample/3DWallPaper/*.slnx
 
 # Local-only or superseded notes; retain locally but keep them out of commits.
 DesktopHub/README.md

@@ -41,7 +41,7 @@ The palette tuple in `DesktopHub.Services.ThemeService` is ordered as: backgroun
 | Secondary text | `#A1A6B2` | `#656B77` |
 | Border | `#373C48` | `#DADDE5` |
 
-Other fixed tokens: default accent `#7898F5`; success `#69C99A`. The accent color swatches in `MainWindow.xaml` are `#7898F5`, `#7BC8A4`, `#D89AE8`, and `#E9A66A`. Wallpaper thumbnails and Overview preview gradients are mock content, not theme tokens.
+Other fixed tokens: default accent `#7898F5`; success `#69C99A`. The accent color swatches in `MainWindow.xaml` are `#7898F5`, `#7BC8A4`, `#D89AE8`, and `#E9A66A`. The decorative appearance preview card was removed from the production UI. The Wallpaper page retains its functional preview for selected images, slideshows, and videos; Unity runs in its separate player window.
 
 System mode reads `AppsUseLightTheme` from `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`; value `0` selects Dark, otherwise Light.
 

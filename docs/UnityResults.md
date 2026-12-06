@@ -1,8 +1,28 @@
 # UnityDesktopLayerTest — Results and status
 
+## Desktop occlusion signal (implemented; current Player performance needs a fresh build check)
+
+DesktopHub now checks once per second whether visible opaque application windows cover every monitor work area and sends state transitions to Unity over the existing state pipe as `type: desktop_visibility`. This signal does not depend on the PC/media forwarding checkbox. `UnityDesktopStateReceiver` exposes `HasDesktopOcclusionState`, `IsDesktopOccluded`, and `DesktopOcclusionChanged`. The reusable package automatically lowers the Player to 1 FPS while covered and restores its previous target frame rate and v-sync setting when visible; the cap can be configured through `DesktopHubOcclusionFrameLimiter` static properties. The Hub records five-second process CPU, working-set, and private-memory samples, displays a rolling five-minute graph on the Overview page only while Unity is running, and retains the CSV log under the user's local application data. Unity scene memory is expected to remain allocated while only its frame rate is limited.
+
+### Initial occlusion resource sample supplied by the user
+
+The CSV `unity-occlusion-resources-20261206-065555.csv` shows a clear preliminary CPU reduction. Stable visible samples were about 13.5–20.3% of total system CPU; stable covered samples were about 0.08–0.39%. Several samples near visibility transitions spiked (up to 16.2%), so transition samples should not be treated as steady-state. The sample does not yet establish a repeatable memory reduction: after Unity's initial memory growth, working set stayed around 598–621 MB and private memory around 1007–1095 MB, with a later drop that may reflect runtime cleanup rather than occlusion itself. CPU reduction is **observed on the user's PC**; a causal or repeatable memory reduction remains **unverified**.
+
 ## Scope
 
 This is a separate Unity Standalone integration probe. The original `DesktopLayerTest` and `docs/Results.md` remain intact. The host embeds a Unity Player window under a native host HWND, then puts that host in the previously tested RaisedDesktopLayer position. The user supplied an ignored Unity project and standalone build under this test directory; those binaries are not tracked in Git.
+
+### Follow-up resource check — 2026-12-06 11:26–11:29 KST
+
+The latest CSVs `unity-occlusion-resources-20261206-112631.csv` and `...-112819.csv` report `desktop_occluded=true` for every sample, while Unity process CPU remains about 19–23% of total system capacity. This shows the Hub's geometric detector is reporting covered; it does **not** confirm that the Unity-side limiter is present or active.
+
+The launched Player was `UnityDesktopLayerTest/UnityBuild/InputStateProbe/3DWallPaper.exe` (timestamp 06:55 KST). The current UPM sources `DesktopHubStateReceiver.cs` and `DesktopHubOcclusionFrameLimiter.cs` were last changed around 11:01–11:03 KST. The run therefore used a Player built before the current automatic limiter source and is not a valid measurement of that implementation. Rebuild the Windows x64 Player from `UnityDesktopLayerTest/UnitySample/3DWallPaper` after package resolution, then relaunch it through DesktopHub and repeat visible/covered sampling. If CPU remains high in a fresh build, inspect the Player log and add an explicit Unity-side acknowledgement of limiter state before changing the coverage detector.
+
+### Follow-up after rebuilding the Player — 2026-12-06 11:34–11:37 KST
+
+The next CSVs continued to classify every sample as covered. In `unity-occlusion-resources-20261206-113450.csv`, CPU fell from a startup sample of 6.34% to 0.26–0.50% for the following samples, confirming the rebuilt Player's frame limiter was applying. The persistent `true` state explains why it remained at 1 FPS after the user expected the desktop to be visible. The detector has since been changed to consider only top-level Z-order windows above Progman and to fail open if it cannot find the desktop boundary. This correction is **built but not yet runtime-verified**.
+
+The startup log `unity-startup-20261206-113700-391-28388.log` records video playback starting twice; the media position advanced from about 0.08s to 0.22s and the host was placed between `SHELLDLL_DefView` and WorkerW. This confirms the media decoder advanced and the structural layer order matched, but does not prove video pixels were visible. Unity was selected again at 11:37:10, so this log does not contain a sustained video-only visual check. The renderer now waits for `MediaOpened`, checks that a video frame size exists, and positions/shows the child render HWND before reporting ready. That change is **built but not yet runtime-verified**.
 
 ## Current implementation status
 

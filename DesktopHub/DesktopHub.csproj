@@ -9,9 +9,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <PlatformTarget>x64</PlatformTarget>
+    <ApplicationIcon>Assets\AwesomeWallpaper.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\DesktopShell\DesktopShell.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\AwesomeWallpaperIcon-source.png" />
   </ItemGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />

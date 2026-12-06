@@ -1,30 +1,28 @@
-# DesktopHub portable build
+# DesktopHub portable release
 
-The `artifacts/DesktopHub-portable` folder is a framework-dependent Windows x64 publish output. It is a normal application folder and does not depend on VS Code, the repository, or the caller's current working directory.
+The release is a framework-dependent Windows x64 application folder. It runs independently of the repository and VS Code. Keep the published files together and launch `DesktopHub.exe`.
 
 ## Requirements
 
-- Windows 10 or 11, x64
-- Microsoft .NET 10 Desktop Runtime, x64
+- Windows x64 supported by the target framework.
+- Microsoft .NET 10 Desktop Runtime x64. The Desktop Runtime includes the WPF runtime used by this application.
 
-The publish output includes `DesktopHub.exe`, `DesktopHub.dll`, `DesktopShell.dll`, and the required application dependencies. Launch `DesktopHub.exe` directly. Keep the files together in the folder.
+## User data
 
-## User data and media
-
-Hub settings, wallpaper library entries, group data, and logs are stored under `%LOCALAPPDATA%\AwesomeWallPaper`. Wallpaper images, videos, and Unity Player executables are referenced by their selected paths; they are not copied into the application folder. Keep those files at the same paths or reselect them if they move.
-
-The Unity Input/State Bridge is part of the Unity Player build. The Hub does not need the Unity Editor project or the local UPM package source at runtime.
+Settings, wallpaper-library entries, group layouts, and logs are stored in `%LOCALAPPDATA%\AwesomeWallPaper`. The app does not place these files in the installation directory. Wallpaper images, videos, and Unity Player executables are referenced by their selected paths and are not copied into the release folder.
 
 ## Login startup
 
-Enable **Windows login startup** in the Hub settings. It registers the published `DesktopHub.exe` path for the current Windows user. If the application folder is moved later, launch it from the new location and toggle login startup off and on so the registration is updated.
+Enabling **Windows 로그인 시 허브 자동 시작** registers the current published `DesktopHub.exe` for the current user. Keep the application in a stable local folder. If it is moved, launch it from the new folder and turn login startup off and on to refresh the registered executable path.
 
-## Rebuild
+## Publish
 
-From the repository root, run:
+From the repository root:
 
 ```powershell
 dotnet publish .\DesktopHub\DesktopHub.csproj -c Release --no-restore -p:SelfContained=false -p:UseAppHost=true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -o .\artifacts\DesktopHub-portable
 ```
 
-This framework-dependent package needs .NET 10 Desktop Runtime installed on the target PC. A self-contained package requires the matching Windows runtime packs during publish; those packs were unavailable offline in this environment.
+This keeps the release smaller and uses the .NET Desktop Runtime installed on the target PC. A self-contained publish is not used because the Windows runtime packs were unavailable in the offline build environment.
+
+For a step-by-step Korean installation and rollback procedure, see [InstallationGuide.md](InstallationGuide.md).

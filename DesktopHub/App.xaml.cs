@@ -1,6 +1,7 @@
 using System.Windows;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Windows.Threading;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
@@ -19,7 +20,10 @@ public partial class App : Application
     public AppearanceSettings Appearance { get; private set; } = new();
     public HubSettings HubSettings { get; private set; } = new();
     public bool ExitRequested { get; private set; }
+    public bool IsBackgroundLaunch { get; private set; }
     private Forms.NotifyIcon? _trayIcon;
+    private Mutex? _singleInstanceMutex;
+    private bool _ownsSingleInstanceMutex;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -30,6 +34,16 @@ public partial class App : Application
         };
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        _singleInstanceMutex = new Mutex(true, $"Local\\AwesomeWallpaperDesktopHub-{Environment.UserName}", out var createdNew);
+        _ownsSingleInstanceMutex = createdNew;
+        if (!createdNew)
+        {
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
+            Shutdown(0);
+            return;
+        }
+        IsBackgroundLaunch = e.Args.Any(argument => argument.Equals("--background", StringComparison.OrdinalIgnoreCase));
         SessionEnding += (_, _) =>
         {
             ExitRequested = true;
@@ -86,7 +100,7 @@ public partial class App : Application
         MainWindow = new MainWindow();
         InitializeTrayIcon();
         MainWindow.Show();
-        if (e.Args.Any(argument => argument.Equals("--background", StringComparison.OrdinalIgnoreCase)))
+        if (IsBackgroundLaunch)
             MainWindow.Hide();
     }
 
@@ -130,6 +144,16 @@ public partial class App : Application
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
             _trayIcon = null;
+        }
+        if (_singleInstanceMutex is not null)
+        {
+            if (_ownsSingleInstanceMutex)
+            {
+                try { _singleInstanceMutex.ReleaseMutex(); }
+                catch (ApplicationException) { }
+            }
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
         }
         base.OnExit(e);
     }

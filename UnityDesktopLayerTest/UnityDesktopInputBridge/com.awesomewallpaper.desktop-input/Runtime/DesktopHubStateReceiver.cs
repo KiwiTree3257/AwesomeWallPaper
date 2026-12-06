@@ -14,6 +14,7 @@ namespace AwesomeWallpaper.DesktopInputBridge
         public long sequence;
         public string type;
         public string timestampUtc;
+        public bool desktopOccluded;
         public string osVersion;
         public int osBuild;
         public int cpuPercent;
@@ -64,10 +65,13 @@ namespace AwesomeWallpaper.DesktopInputBridge
         public UnityDesktopStatePacket LatestMediaState { get; private set; }
         public UnityDesktopStatePacket LatestAudioState { get; private set; }
         public byte[] LatestThumbnail { get; private set; }
+        public bool HasDesktopOcclusionState { get; private set; }
+        public bool IsDesktopOccluded { get; private set; }
 
         public event Action<UnityDesktopStatePacket> SystemStateReceived;
         public event Action<UnityDesktopStatePacket, byte[]> MediaStateReceived;
         public event Action<UnityDesktopStatePacket> AudioLevelsReceived;
+        public event Action<bool> DesktopOcclusionChanged;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Initialize()
@@ -77,6 +81,7 @@ namespace AwesomeWallpaper.DesktopInputBridge
             var host = new GameObject("DesktopHub State Bridge");
             DontDestroyOnLoad(host);
             _instance = host.AddComponent<UnityDesktopStateReceiver>();
+            host.AddComponent<DesktopHubOcclusionFrameLimiter>();
         }
 
         private void Awake()
@@ -127,6 +132,12 @@ namespace AwesomeWallpaper.DesktopInputBridge
                     {
                         LatestAudioState = packet;
                         AudioLevelsReceived?.Invoke(packet);
+                    }
+                    else if (packet.type == "desktop_visibility")
+                    {
+                        HasDesktopOcclusionState = true;
+                        IsDesktopOccluded = packet.desktopOccluded;
+                        DesktopOcclusionChanged?.Invoke(IsDesktopOccluded);
                     }
                     else if (packet.type == "disabled")
                     {

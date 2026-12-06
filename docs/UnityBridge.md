@@ -9,6 +9,10 @@ The state channel is separate from the pointer queue. System snapshots are sent 
 
 ## Unity API
 
+For the whole-frame-rate cap versus render-only throttling comparison, see [UnityOcclusionPolicies.md](UnityOcclusionPolicies.md).
+
+Desktop occlusion is a separate always-on state signal. The Hub sends `type: "desktop_visibility"` when it detects opaque windows covering every monitor work area, and sends `desktopOccluded: false` when any work area becomes visible. Unity can read `HasDesktopOcclusionState` and `IsDesktopOccluded` or subscribe to `DesktopOcclusionChanged`. The package automatically lowers the Player to 1 FPS while occluded and restores the previous frame-rate and v-sync settings when visible. Set `DesktopHubOcclusionFrameLimiter.OccludedTargetFrameRate` to customize the cap or `AutomaticFrameLimitEnabled = false` to disable it. The signal and automatic limit do not depend on PC/media forwarding. The Hub logs Unity's process CPU percentage, working set, and private memory every five seconds under `%LOCALAPPDATA%\AwesomeWallpaper\Logs\unity-occlusion-resources-*.csv`. Frame limiting targets CPU/GPU use; process memory may remain nearly unchanged because Unity retains scene assets.
+
 The local UPM package is `UnityDesktopLayerTest/UnityDesktopInputBridge/com.awesomewallpaper.desktop-input`. Unity packages can read the latest values from `UnityDesktopStateReceiver.Instance` or subscribe to `SystemStateReceived`, `MediaStateReceived`, and `AudioLevelsReceived`. The receiver raises these events on Unity's main thread. The thumbnail is exposed as decoded bytes in the event argument and as `LatestThumbnail`. Audio packets provide `audioRms` and `audioBands`.
 
 Example:

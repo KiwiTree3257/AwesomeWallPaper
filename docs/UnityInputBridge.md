@@ -66,6 +66,14 @@ Each event contains a complete button snapshot so the receiver can preserve held
 8. Disable the checkbox while a button is held, stop the overlay, stop Unity, and close Hub. Confirm the Unity mouse state releases all buttons and Hub remains responsive.
 9. Test Win+D, Explorer restart, display resize, and DPI change. Record actual results separately.
 
+## Desktop occlusion and frame-rate reduction
+
+The Hub reports `desktop_visibility` independently of the PC/media forwarding setting. It scans visible opaque windows once per second and marks the desktop occluded only when every monitor work area is covered. In Unity, subscribe to `UnityDesktopStateReceiver.DesktopOcclusionChanged` or read `HasDesktopOcclusionState` / `IsDesktopOccluded`. The package automatically caps the Player at 1 FPS while occluded and restores the prior frame-rate and v-sync settings when visible. Set `DesktopHubOcclusionFrameLimiter.OccludedTargetFrameRate` to customize or `AutomaticFrameLimitEnabled = false` to turn off automatic limiting. It greatly reduces Unity update/render frequency but does not freeze the scene. The Hub records per-process CPU, working-set, and private-memory samples every five seconds in `%LOCALAPPDATA%\AwesomeWallpaper\Logs\unity-occlusion-resources-*.csv`; this measures the result. Allocated Unity scene memory is not normally released just because the desktop is covered.
+
+## Policy comparison
+
+The alternative render-only policy and its trade-offs are documented in [UnityOcclusionPolicies.md](UnityOcclusionPolicies.md). The Hub currently uses only the whole-frame 1 FPS cap; render-only pacing is not yet implemented as a selectable option.
+
 ## Current verification
 
 - Hub and DesktopShell compile: **success**.

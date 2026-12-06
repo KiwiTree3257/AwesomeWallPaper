@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -13,6 +15,9 @@ using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using CanvasLine = System.Windows.Shapes.Line;
+using CanvasPolyline = System.Windows.Shapes.Polyline;
+using CanvasRectangle = System.Windows.Shapes.Rectangle;
 using Microsoft.Win32;
 using DesktopShell;
 using DesktopHub.Models;
@@ -33,6 +38,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<WallpaperItem> _wallpapers = [];
     private readonly DispatcherTimer _slideshowTimer = new();
     private readonly DispatcherTimer _unityStateTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _desktopOcclusionTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _unityAudioTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly DispatcherTimer _desktopChangeRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(700) };
     private readonly List<FileSystemWatcher> _desktopDirectoryWatchers = [];
@@ -70,6 +76,12 @@ public partial class MainWindow : Window
     private HwndSource? _windowMessageSource;
     private bool _overlayToggleHotKeyRegistered;
     private bool _unityStateCaptureInProgress;
+    private int _desktopOcclusionScanInProgress;
+    private bool? _lastDesktopOccluded;
+    private DateTimeOffset _lastUnityResourceSampleAt;
+    private TimeSpan? _lastUnityProcessCpuTime;
+    private string? _desktopResourceLogPath;
+    private readonly List<UnityResourceSample> _unityResourceSamples = [];
     private WindowsAudioLevelCapture? _audioLevelCapture;
     private bool _isInitializingHubSettings;
     private bool _isRestoringDesktopSession;
@@ -88,6 +100,9 @@ public partial class MainWindow : Window
         _app = (App)Application.Current;
         _isInitializingHubSettings = true;
         StartWithWindowsCheckBox.IsChecked = _app.HubSettings.StartWithWindows;
+        StartupRestoreDelaySlider.Value = Math.Clamp(_app.HubSettings.StartupRestoreDelaySeconds, 0, 180);
+        StartupRestoreDelayValue.Text = $"{(int)StartupRestoreDelaySlider.Value}초";
+        StartupRestoreDelaySlider.ValueChanged += StartupRestoreDelaySlider_ValueChanged;
         _isInitializingHubSettings = false;
         AppBehaviorStatusText.Text = _app.HubSettings.StartWithWindows
             ? "Windows 로그인 자동 시작 설정됨"
@@ -111,6 +126,8 @@ public partial class MainWindow : Window
         SlideshowIntervalPicker.SelectedIndex = 1;
         _wallpaperRenderer.PlaybackError += message => Dispatcher.BeginInvoke(new Action(() =>
         {
+            _desktopOcclusionTimer.Stop();
+            UnityResourceChartPanel.Visibility = Visibility.Collapsed;
             _wallpaperRenderer.Stop();
             _activeRenderedWallpaper = null;
             StopSlideshowButton.IsEnabled = false;
@@ -119,6 +136,8 @@ public partial class MainWindow : Window
         _wallpaperRenderer.PlaybackEnded += message => Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_activeRenderedWallpaper is null) return;
+            _desktopOcclusionTimer.Stop();
+            UnityResourceChartPanel.Visibility = Visibility.Collapsed;
             _wallpaperRenderer.Stop();
             _activeRenderedWallpaper = null;
             StopSlideshowButton.IsEnabled = false;
@@ -126,6 +145,7 @@ public partial class MainWindow : Window
         }));
         _slideshowTimer.Tick += (_, _) => AdvanceSlideshow();
         _unityStateTimer.Tick += async (_, _) => await PublishUnityStateAsync();
+        _desktopOcclusionTimer.Tick += DesktopOcclusionTimer_Tick;
         _unityAudioTimer.Tick += (_, _) => PublishUnityAudio();
         _desktopChangeRefreshTimer.Tick += DesktopChangeRefreshTimer_Tick;
 
@@ -147,11 +167,23 @@ public partial class MainWindow : Window
         var settings = _app.HubSettings;
         if (!settings.ResumeDesktopOverlayOnLogin && settings.ActiveWallpaperId is null) return;
 
+        if (_app.IsBackgroundLaunch && settings.StartupRestoreDelaySeconds > 0)
+            await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(settings.StartupRestoreDelaySeconds, 0, 180)));
+
         _isRestoringDesktopSession = true;
         try
         {
             if (settings.ResumeDesktopOverlayOnLogin)
-                await StartOverlayAsync();
+            {
+                try
+                {
+                    await StartOverlayAsync();
+                }
+                catch (Exception ex)
+                {
+                    OverlayStatusText.Text = $"로그인 후 오버레이 복원 실패: {ex.Message}";
+                }
+            }
 
             if (settings.ActiveWallpaperId is Guid activeId)
             {
@@ -162,11 +194,19 @@ public partial class MainWindow : Window
                 }
                 else
                 {
-                    WallpaperLibraryList.SelectedItem = wallpaper;
-                    ResetWallpaperPreview();
-                    await ApplyWallpaperAsync(wallpaper);
+                    try
+                    {
+                        WallpaperLibraryList.SelectedItem = wallpaper;
+                        ResetWallpaperPreview();
+                        await ApplyWallpaperAsync(wallpaper);
+                    }
+                    catch (Exception ex)
+                    {
+                        WallpaperStatusText.Text = $"로그인 후 배경화면 복원 실패: {ex.Message}";
+                    }
                 }
             }
+
         }
         catch (Exception ex)
         {
@@ -176,6 +216,7 @@ public partial class MainWindow : Window
         {
             _isRestoringDesktopSession = false;
         }
+
     }
 
     private void LoadDesktopGroups()
@@ -834,6 +875,190 @@ public partial class MainWindow : Window
             || !_wallpaperRenderer.HasUnityStateBridge) return;
         _wallpaperRenderer.TrySendUnityState(_audioLevelCapture.Snapshot());
     }
+
+    private void StartDesktopOcclusionMonitoring()
+    {
+        _lastDesktopOccluded = null;
+        _lastUnityProcessCpuTime = null;
+        _lastUnityResourceSampleAt = DateTimeOffset.MinValue;
+        _unityResourceSamples.Clear();
+        UnityResourceChartPanel.Visibility = Visibility.Visible;
+        UnityResourceChartSummary.Text = "CPU와 메모리 측정 중…";
+        DrawUnityResourceCharts();
+        try
+        {
+            var logDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AwesomeWallpaper", "Logs");
+            Directory.CreateDirectory(logDirectory);
+            _desktopResourceLogPath = Path.Combine(logDirectory, $"unity-occlusion-resources-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
+            File.WriteAllText(_desktopResourceLogPath, "timestamp_utc,desktop_occluded,unity_pid,cpu_percent_total,working_set_mb,private_memory_mb" + Environment.NewLine);
+        }
+        catch
+        {
+            _desktopResourceLogPath = null;
+        }
+        _desktopOcclusionTimer.Start();
+        _ = CheckDesktopOcclusionAsync();
+    }
+
+    private async void DesktopOcclusionTimer_Tick(object? sender, EventArgs e)
+        => await CheckDesktopOcclusionAsync();
+
+    private async Task CheckDesktopOcclusionAsync()
+    {
+        if (!_wallpaperRenderer.HasUnityStateBridge
+            || Interlocked.Exchange(ref _desktopOcclusionScanInProgress, 1) != 0) return;
+        try
+        {
+            var occluded = await Task.Run(() => DesktopOcclusionDetector.IsDesktopFullyCovered(_wallpaperRenderer.UnityProcessId));
+            RecordUnityResourceSample(occluded);
+            if (_lastDesktopOccluded == occluded) return;
+            _lastDesktopOccluded = occluded;
+            _wallpaperRenderer.TrySendUnityState(new UnityDesktopStatePacket
+            {
+                Type = "desktop_visibility",
+                DesktopOccluded = occluded
+            });
+        }
+        catch (Exception ex)
+        {
+            ReportOverlayMessage($"Unity 바탕화면 가림 상태 감지 실패: {ex.Message}");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _desktopOcclusionScanInProgress, 0);
+        }
+    }
+
+    private void RecordUnityResourceSample(bool desktopOccluded)
+    {
+        if (_desktopResourceLogPath is null || _wallpaperRenderer.UnityProcessId is not int processId) return;
+        var now = DateTimeOffset.UtcNow;
+        if (_lastUnityResourceSampleAt != DateTimeOffset.MinValue
+            && now - _lastUnityResourceSampleAt < TimeSpan.FromSeconds(5)) return;
+
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            var cpuTime = process.TotalProcessorTime;
+            var elapsed = _lastUnityResourceSampleAt == DateTimeOffset.MinValue
+                ? TimeSpan.Zero
+                : now - _lastUnityResourceSampleAt;
+            var cpuDelta = _lastUnityProcessCpuTime is TimeSpan previousCpu ? cpuTime - previousCpu : TimeSpan.Zero;
+            var cpuPercent = elapsed > TimeSpan.Zero
+                ? 100d * cpuDelta.TotalMilliseconds / elapsed.TotalMilliseconds / Math.Max(1, Environment.ProcessorCount)
+                : (double?)null;
+            var line = string.Join(",",
+                now.ToString("O", CultureInfo.InvariantCulture),
+                desktopOccluded ? "true" : "false",
+                processId.ToString(CultureInfo.InvariantCulture),
+                cpuPercent?.ToString("F2", CultureInfo.InvariantCulture) ?? string.Empty,
+                (process.WorkingSet64 / 1048576d).ToString("F1", CultureInfo.InvariantCulture),
+                (process.PrivateMemorySize64 / 1048576d).ToString("F1", CultureInfo.InvariantCulture));
+            File.AppendAllText(_desktopResourceLogPath, line + Environment.NewLine);
+            _lastUnityResourceSampleAt = now;
+            _lastUnityProcessCpuTime = cpuTime;
+            _unityResourceSamples.Add(new UnityResourceSample(now, desktopOccluded, cpuPercent,
+                process.WorkingSet64 / 1048576d, process.PrivateMemorySize64 / 1048576d));
+            if (_unityResourceSamples.Count > 60) _unityResourceSamples.RemoveAt(0);
+            UpdateUnityResourceChartSummary();
+            DrawUnityResourceCharts();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
+        {
+            // The player may exit between process discovery and sampling.
+        }
+    }
+
+    private void UnityResourceChart_SizeChanged(object sender, SizeChangedEventArgs e) => DrawUnityResourceCharts();
+
+    private void UpdateUnityResourceChartSummary()
+    {
+        if (_unityResourceSamples.Count == 0) return;
+        var cpuSamples = _unityResourceSamples.Where(sample => sample.CpuPercent.HasValue).ToArray();
+        var visible = cpuSamples.Where(sample => !sample.DesktopOccluded).Select(sample => sample.CpuPercent!.Value).ToArray();
+        var covered = cpuSamples.Where(sample => sample.DesktopOccluded).Select(sample => sample.CpuPercent!.Value).ToArray();
+        var latest = _unityResourceSamples[^1];
+        var visibleText = visible.Length == 0 ? "—" : $"{visible.Average():F1}%";
+        var coveredText = covered.Length == 0 ? "—" : $"{covered.Average():F1}%";
+        UnityResourceChartSummary.Text = $"최근 5분 · CPU 평균: 바탕화면 보임 {visibleText} / 가림 {coveredText} · 현재 메모리: 작업 집합 {latest.WorkingSetMb:F0} MB, Private {latest.PrivateMemoryMb:F0} MB";
+    }
+
+    private void DrawUnityResourceCharts()
+    {
+        if (!IsLoaded || UnityCpuChart is null || UnityMemoryChart is null) return;
+        DrawUnityChart(UnityCpuChart, sample => sample.CpuPercent, 0, 100, Brushes.DeepSkyBlue, "100%", "50%", "0%");
+        if (_unityResourceSamples.Count == 0)
+        {
+            DrawUnityChart(UnityMemoryChart, _ => null, 0, 1, Brushes.Orange, "—", "", "—");
+            return;
+        }
+        var memoryValues = _unityResourceSamples.SelectMany(sample => new[] { sample.WorkingSetMb, sample.PrivateMemoryMb }).ToArray();
+        var memoryMin = Math.Max(0, memoryValues.Min() - Math.Max(10, (memoryValues.Max() - memoryValues.Min()) * 0.08));
+        var memoryMax = memoryValues.Max() + Math.Max(10, (memoryValues.Max() - memoryValues.Min()) * 0.08);
+        DrawUnityChart(UnityMemoryChart, sample => sample.WorkingSetMb, memoryMin, memoryMax, Brushes.DeepSkyBlue,
+            $"{memoryMax:F0}", $"{(memoryMax + memoryMin) / 2:F0}", $"{memoryMin:F0}");
+        DrawUnityChart(UnityMemoryChart, sample => sample.PrivateMemoryMb, memoryMin, memoryMax, Brushes.Orange,
+            $"{memoryMax:F0}", $"{(memoryMax + memoryMin) / 2:F0}", $"{memoryMin:F0}", drawGrid: false, clear: false);
+    }
+
+    private void DrawUnityChart(Canvas canvas, Func<UnityResourceSample, double?> selector,
+        double minimum, double maximum, Brush lineBrush, string topLabel, string middleLabel, string bottomLabel,
+        bool drawGrid = true, bool clear = true)
+    {
+        if (clear) canvas.Children.Clear();
+        var width = canvas.ActualWidth;
+        var height = canvas.ActualHeight;
+        if (width < 80 || height < 50) return;
+        const double left = 34, right = 6, top = 6, bottom = 16;
+        var plotWidth = width - left - right;
+        var plotHeight = height - top - bottom;
+        if (maximum <= minimum) maximum = minimum + 1;
+
+        if (drawGrid)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                var y = top + plotHeight * i / 2;
+                canvas.Children.Add(new CanvasLine
+                {
+                    X1 = left, X2 = left + plotWidth, Y1 = y, Y2 = y,
+                    Stroke = new SolidColorBrush(Color.FromArgb(45, 190, 200, 220)), StrokeThickness = 1
+                });
+                var label = new TextBlock { Text = i == 0 ? topLabel : i == 1 ? middleLabel : bottomLabel, FontSize = 9, Foreground = Brushes.Gray };
+                Canvas.SetLeft(label, 1);
+                Canvas.SetTop(label, y - 7);
+                canvas.Children.Add(label);
+            }
+        }
+        if (_unityResourceSamples.Count < 2) return;
+
+        var points = new PointCollection();
+        for (var i = 0; i < _unityResourceSamples.Count; i++)
+        {
+            var x = left + plotWidth * i / (_unityResourceSamples.Count - 1);
+            if (_unityResourceSamples[i].DesktopOccluded && i > 0)
+            {
+                var band = new CanvasRectangle
+                {
+                    Width = plotWidth / (_unityResourceSamples.Count - 1) + 1,
+                    Height = plotHeight,
+                    Fill = new SolidColorBrush(Color.FromArgb(24, 90, 200, 130))
+                };
+                Canvas.SetLeft(band, x - plotWidth / (_unityResourceSamples.Count - 1));
+                Canvas.SetTop(band, top);
+                canvas.Children.Add(band);
+            }
+            var value = selector(_unityResourceSamples[i]);
+            if (!value.HasValue) continue;
+            var normalized = Math.Clamp((value.Value - minimum) / (maximum - minimum), 0, 1);
+            points.Add(new Point(x, top + plotHeight * (1 - normalized)));
+        }
+        if (points.Count >= 2)
+            canvas.Children.Add(new CanvasPolyline { Points = points, Stroke = lineBrush, StrokeThickness = 2, SnapsToDevicePixels = true });
+    }
+
+    private sealed record UnityResourceSample(DateTimeOffset Timestamp, bool DesktopOccluded,
+        double? CpuPercent, double WorkingSetMb, double PrivateMemoryMb);
 
     private async Task PublishUnityStateAsync()
     {
@@ -1534,6 +1759,7 @@ public partial class MainWindow : Window
         try
         {
             _unityStateTimer.Stop();
+            _desktopOcclusionTimer.Stop();
             _slideshowTimer.Stop();
             ResetWallpaperPreview();
             _activeRenderedWallpaper = null;
@@ -1638,7 +1864,10 @@ public partial class MainWindow : Window
                         if (renderedWallpaper.Kind == WallpaperKind.Video)
                             await _wallpaperRenderer.StartVideoAsync(renderedWallpaper.Sources.Single());
                         else
+                        {
                             await _wallpaperRenderer.StartUnityAsync(renderedWallpaper.Sources.Single());
+                            StartDesktopOcclusionMonitoring();
+                        }
                         WallpaperStatusText.Text = $"Explorer 재시작 후 {renderedWallpaper.KindLabel} 배경을 다시 배치했습니다.";
                     }
                     UpdateOverlayControls(false);
@@ -1937,7 +2166,7 @@ public partial class MainWindow : Window
         }
 
         _pages[pageIndex].Visibility = Visibility.Visible;
-        PageTitle.Text = new[] { "개요", "바탕화면 그룹", "배경화면", "테마 설정" }[pageIndex];
+        PageTitle.Text = new[] { "개요", "바탕화면 그룹", "배경화면", "설정" }[pageIndex];
 
         for (var index = 0; index < _navigationButtons.Length; index++)
         {
@@ -2132,6 +2361,14 @@ public partial class MainWindow : Window
         }
     }
 
+    private void StartupRestoreDelaySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        var seconds = Math.Clamp((int)Math.Round(e.NewValue / 5.0) * 5, 0, 180);
+        StartupRestoreDelayValue.Text = $"{seconds}초";
+        if (_isInitializingHubSettings) return;
+        _app.HubSettings.StartupRestoreDelaySeconds = seconds;
+        _app.SaveHubSettings();
+    }
     private void ApplyAppearance()
     {
         ThemeService.Apply(Application.Current.Resources, _app.Appearance);
@@ -2296,7 +2533,7 @@ public partial class MainWindow : Window
         SlideshowIntervalPanel.Visibility = item.Kind == WallpaperKind.Slideshow ? Visibility.Visible : Visibility.Collapsed;
         if (item.Kind == WallpaperKind.Unity)
         {
-            WallpaperPreviewPlaceholder.Text = "Unity 플레이어 미리보기는 이 화면에서 제외했습니다.";
+            WallpaperPreviewPlaceholder.Text = "Unity 배경은 별도 플레이어에서 실행됩니다.";
         }
         else if (item.Kind is WallpaperKind.Image or WallpaperKind.Slideshow)
         {
@@ -2443,13 +2680,14 @@ public partial class MainWindow : Window
                 _activeRenderedWallpaper = item;
                 SaveActiveWallpaper(item);
                 StopSlideshowButton.IsEnabled = true;
-                WallpaperStatusText.Text = "동영상 배경을 시작했습니다. 화면 출력과 아이콘 입력을 확인하세요.";
+                WallpaperStatusText.Text = $"Video decoder ready · {_wallpaperRenderer.VideoDimensions ?? "dimensions unavailable"}. Confirm it is visible on the desktop.";
             }
             else if (item.Kind == WallpaperKind.Unity)
             {
                 WallpaperStatusText.Text = "Unity Player 시작 중…";
                 ApplyWallpaperButton.IsEnabled = false;
                 await _wallpaperRenderer.StartUnityAsync(item.Sources.Single());
+                StartDesktopOcclusionMonitoring();
                 _activeRenderedWallpaper = item;
                 SaveActiveWallpaper(item);
                 await RestoreUnityIntegrationOptionsAsync();
@@ -2506,6 +2744,8 @@ public partial class MainWindow : Window
         _audioLevelCapture?.Dispose();
         _audioLevelCapture = null;
         _unityStateTimer.Stop();
+        _desktopOcclusionTimer.Stop();
+        UnityResourceChartPanel.Visibility = Visibility.Collapsed;
         _slideshowTimer.Stop();
         _activeSlideshowWallpaper = null;
         _wallpaperRenderer.Stop();
